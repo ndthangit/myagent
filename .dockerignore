@@ -1,0 +1,9 @@
+.git
+.venv
+.uv-cache
+.uv-tools
+.uv-bin
+frontend
+**/__pycache__
+**/*.pyc
+.env

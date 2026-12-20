@@ -1,0 +1,350 @@
+# Docker Compose - PostgreSQL + Redis Streams + API + scalable workers
+
+x-agent-environment: &agent-environment
+  POSTGRES_USER: ${POSTGRES_USER:-deep_agent_server}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deep_agent_server_secret}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:-deep_agent_server}
+  AEGRA_CONFIG: aegra.json
+  AUTH_TYPE: ${AUTH_TYPE:-noop}
+  PORT: 2026
+  REDIS_BROKER_ENABLED: "true"
+  REDIS_URL: redis://redis:6379/0
+  REDIS_STREAM_PREFIX: ${REDIS_STREAM_PREFIX:-aegra:sse:}
+  REDIS_STREAM_MAX_EVENTS: ${REDIS_STREAM_MAX_EVENTS:-10000}
+  REDIS_STREAM_TTL_SECONDS: ${REDIS_STREAM_TTL_SECONDS:-600}
+  REDIS_STREAM_BLOCK_MS: ${REDIS_STREAM_BLOCK_MS:-1000}
+  REDIS_WORKER_STREAM_KEY: ${REDIS_WORKER_STREAM_KEY:-aegra:jobs:stream}
+  REDIS_WORKER_GROUP: ${REDIS_WORKER_GROUP:-aegra-workers}
+  REDIS_WORKER_STREAM_MAX_EVENTS: ${REDIS_WORKER_STREAM_MAX_EVENTS:-100000}
+  REDIS_WORKER_CLAIM_IDLE_MS: ${REDIS_WORKER_CLAIM_IDLE_MS:-120000}
+  REDIS_WORKER_MARKER_TTL_SECONDS: ${REDIS_WORKER_MARKER_TTL_SECONDS:-86400}
+  AGENT_WORKSPACE_PREFIX: ${AGENT_WORKSPACE_PREFIX:-agent-workspaces}
+  AGENT_WORKSPACE_ROOT: /workspaces
+  AGENT_SESSION_CONTEXT_CACHE_ENABLED: ${AGENT_SESSION_CONTEXT_CACHE_ENABLED:-true}
+  AGENT_SESSION_CONTEXT_CACHE_PREFIX: ${AGENT_SESSION_CONTEXT_CACHE_PREFIX:-agents:session-context:}
+  AGENT_SESSION_CONTEXT_CACHE_TTL_SECONDS: ${AGENT_SESSION_CONTEXT_CACHE_TTL_SECONDS:-604800}
+  AGENT_SESSION_CONTEXT_MAX_CHARS: ${AGENT_SESSION_CONTEXT_MAX_CHARS:-20000}
+  AGENT_SKILL_ROOT: /skills
+  SKILL_ADMIN_TOKEN: ${SKILL_ADMIN_TOKEN:-}
+  LLM_CONFIG_FILE: /app/llm-config.toml
+  REDIS_AGENT_CHANNEL_PREFIX: ${REDIS_AGENT_CHANNEL_PREFIX:-agents}
+  SPECIALIST_RESPONSE_TIMEOUT_SECONDS: ${SPECIALIST_RESPONSE_TIMEOUT_SECONDS:-180}
+  SPECIALIST_SUBSCRIBER_WAIT_SECONDS: ${SPECIALIST_SUBSCRIBER_WAIT_SECONDS:-10}
+  SPECIALIST_CLAIM_TTL_SECONDS: ${SPECIALIST_CLAIM_TTL_SECONDS:-600}
+  SPECIALIST_MAX_CONCURRENCY: ${SPECIALIST_MAX_CONCURRENCY:-4}
+  AGENT_SANDBOX_BACKEND: ${AGENT_SANDBOX_BACKEND:-filesystem}
+  AGENT_SANDBOX_ROLES: ${AGENT_SANDBOX_ROLES:-coder}
+  AGENT_SANDBOX_REQUIRED: ${AGENT_SANDBOX_REQUIRED:-false}
+  SANDBOX_MANAGER_ENDPOINT: ${SANDBOX_MANAGER_ENDPOINT:-tcp://host.docker.internal:8090}
+  SANDBOX_MANAGER_TOKEN: ${SANDBOX_MANAGER_TOKEN:-}
+  SANDBOX_CONNECT_TIMEOUT_SECONDS: ${SANDBOX_CONNECT_TIMEOUT_SECONDS:-10}
+  SANDBOX_TASK_TIMEOUT_SECONDS: ${SANDBOX_TASK_TIMEOUT_SECONDS:-165}
+  SANDBOX_COMMAND_TIMEOUT_SECONDS: ${SANDBOX_COMMAND_TIMEOUT_SECONDS:-120}
+  SANDBOX_WORKSPACE_LEASE_WAIT_SECONDS: ${SANDBOX_WORKSPACE_LEASE_WAIT_SECONDS:-10}
+  SANDBOX_MAX_FILE_BYTES: ${SANDBOX_MAX_FILE_BYTES:-16777216}
+  SANDBOX_WORKSPACE_MAX_BYTES: ${SANDBOX_WORKSPACE_MAX_BYTES:-268435456}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LANGSMITH_TRACING: "false"
+  LANGFUSE_TRACING_ENABLED: ${LANGFUSE_TRACING_ENABLED:-true}
+  LANGFUSE_BASE_URL: ${LANGFUSE_INTERNAL_BASE_URL:-http://langfuse-web:3000}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_SELF_HOST_PUBLIC_KEY:-pk-lf-local-deep-agent}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SELF_HOST_SECRET_KEY:-sk-lf-local-deep-agent}
+
+x-langfuse-environment: &langfuse-environment
+  NEXTAUTH_URL: ${LANGFUSE_PUBLIC_URL:-http://localhost:3100}
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_POSTGRES_PASSWORD:-langfuse-postgres-change-me}@langfuse-postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:-change-this-langfuse-salt-with-at-least-32-characters}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-1111111111111111111111111111111111111111111111111111111111111111}
+  TELEMETRY_ENABLED: ${LANGFUSE_TELEMETRY_ENABLED:-false}
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+  CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+  CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:-clickhouse}
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-langfuse-clickhouse-change-me}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:-minio}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:-langfuse-minio-change-me}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:-minio}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:-langfuse-minio-change-me}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  REDIS_HOST: langfuse-redis
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-langfuse-redis-change-me}
+  REDIS_TLS_ENABLED: "false"
+
+x-langfuse-depends-on: &langfuse-depends-on
+  langfuse-postgres:
+    condition: service_healthy
+  langfuse-redis:
+    condition: service_healthy
+  langfuse-clickhouse:
+    condition: service_healthy
+  langfuse-minio:
+    condition: service_healthy
+
+services:
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4.75.0}
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    ports:
+      - "${LANGFUSE_PORT:-3100}:3000"
+    environment:
+      <<: *langfuse-environment
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-change-this-langfuse-nextauth-secret-with-at-least-32-characters}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: ${LANGFUSE_MINIO_PUBLIC_URL:-http://localhost:9090}
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-deep-agent-org}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-Deep Agent}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-deep-agent-project}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-Deep Agent Traces}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_SELF_HOST_PUBLIC_KEY:-pk-lf-local-deep-agent}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SELF_HOST_SECRET_KEY:-sk-lf-local-deep-agent}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@local.dev}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-Local Admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-change-this-langfuse-password}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/public/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4.75.0}
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    environment:
+      <<: *langfuse-environment
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3030/api/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  langfuse-postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_POSTGRES_PASSWORD:-langfuse-postgres-change-me}
+      POSTGRES_DB: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  langfuse-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      --requirepass ${LANGFUSE_REDIS_PASSWORD:-langfuse-redis-change-me}
+      --maxmemory-policy noeviction
+      --appendonly yes
+    environment:
+      REDIS_PASSWORD: ${LANGFUSE_REDIS_PASSWORD:-langfuse-redis-change-me}
+    volumes:
+      - langfuse_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep PONG"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-langfuse-clickhouse-change-me}
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: ${LANGFUSE_MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_ROOT_PASSWORD:-langfuse-minio-change-me}
+    ports:
+      - "${LANGFUSE_MINIO_PORT:-9090}:9000"
+      - "127.0.0.1:${LANGFUSE_MINIO_CONSOLE_PORT:-9091}:9001"
+    volumes:
+      - langfuse_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: deep_agent_server-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-deep_agent_server}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deep_agent_server_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-deep_agent_server}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-deep_agent_server}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: deep_agent_server-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  deep_agent_server:
+    build: .
+    container_name: deep_agent_server-api
+    restart: unless-stopped
+    ports:
+      - "${PORT:-2026}:${PORT:-2026}"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *agent-environment
+      WORKER_COUNT: 0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${PORT:-2026}/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    volumes:
+      - ./src:/app/src:ro
+      - ./aegra.json:/app/aegra.json:ro
+      - ./llm-config.toml:/app/llm-config.toml:ro
+      - agent_skills:/skills
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  agent_worker:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *agent-environment
+      WORKER_COUNT: ${WORKER_COUNT:-2}
+      N_JOBS_PER_WORKER: ${N_JOBS_PER_WORKER:-4}
+      CRON_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      specialist_worker:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:2026/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    volumes:
+      - ./src:/app/src:ro
+      - ./aegra.json:/app/aegra.json:ro
+      - ./llm-config.toml:/app/llm-config.toml:ro
+      - agent_skills:/skills
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  specialist_worker:
+    build: .
+    restart: unless-stopped
+    command: ["python", "-m", "deep_agent_server.specialist_worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *agent-environment
+      SPECIALIST_AGENTS: ${SPECIALIST_AGENTS:-researcher,analyst,coder,writer}
+      SPECIALIST_MAX_CONCURRENCY: ${SPECIALIST_MAX_CONCURRENCY:-4}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src:ro
+      - ./llm-config.toml:/app/llm-config.toml:ro
+      - agent_workspaces:/workspaces
+      - agent_skills:/skills
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_AGENT_API_URL: ${PUBLIC_AGENT_API_URL:-http://localhost:2026}
+        VITE_ASSISTANT_ID: agent
+    container_name: deep_agent_server-web
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      deep_agent_server:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  agent_workspaces:
+  agent_skills:
+  langfuse_postgres_data:
+  langfuse_redis_data:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:
+  langfuse_minio_data:

@@ -1,0 +1,21 @@
+{
+  "name": "Deep Agent Server",
+  "dependencies": [
+    "./src"
+  ],
+  "graphs": {
+    "agent": "./src/deep_agent_server/graph.py:graph"
+  },
+  "http": {
+    "cors": {
+      "allow_origins": [
+        "http://localhost:3000",
+        "http://localhost:5173"
+      ],
+      "allow_credentials": false
+    }
+  },
+  "checkpointer": {
+    "durability": "sync"
+  }
+}
