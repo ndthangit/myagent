@@ -16,7 +16,9 @@ from aegra_api.main import app  # noqa: E402,F401
 from deep_agent_server.skill_api import manager as skill_manager  # noqa: E402
 from deep_agent_server.skill_api import router as skill_router  # noqa: E402
 from deep_agent_server.skill_manager import seed_builtin_skills  # noqa: E402
+from deep_agent_server.usage_api import router as usage_router  # noqa: E402
 
 seed_builtin_skills(skill_manager)
 app.include_router(skill_router)
+app.include_router(usage_router)
 

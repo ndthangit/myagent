@@ -21,6 +21,25 @@ type SessionRecord = {
   updated_at: string;
 };
 
+type UsageModel = {
+  model: string;
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+};
+
+type UsageSummary = {
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  models: UsageModel[];
+  started_at: string | null;
+  updated_at: string | null;
+};
+
+type Page = "chat" | "usage";
+
 function createSessionId() {
   return crypto.randomUUID();
 }
@@ -71,6 +90,20 @@ function sessionTime(value: string) {
   }).format(parsed);
 }
 
+function formatNumber(value: number) {
+  return new Intl.NumberFormat("vi-VN").format(value);
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return "Chưa có dữ liệu";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "Chưa có dữ liệu";
+  return new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "short",
+    timeStyle: "medium",
+  }).format(parsed);
+}
+
 function SessionsSidebar({
   sessions,
   activeId,
@@ -80,6 +113,8 @@ function SessionsSidebar({
   onClose,
   onSelect,
   onNew,
+  page,
+  onPage,
 }: {
   sessions: SessionRecord[];
   activeId: string;
@@ -89,6 +124,8 @@ function SessionsSidebar({
   onClose: () => void;
   onSelect: (threadId: string) => void;
   onNew: () => void;
+  page: Page;
+  onPage: (page: Page) => void;
 }) {
   return (
     <>
@@ -100,6 +137,23 @@ function SessionsSidebar({
           </div>
           <button className="sidebar-close" type="button" onClick={onClose} aria-label="Đóng danh sách phiên">×</button>
         </div>
+
+        <nav className="sidebar-nav" aria-label="Điều hướng chính">
+          <button
+            className={page === "chat" ? "sidebar-nav-active" : ""}
+            type="button"
+            onClick={() => onPage("chat")}
+          >
+            <span aria-hidden="true">◆</span> Hội thoại
+          </button>
+          <button
+            className={page === "usage" ? "sidebar-nav-active" : ""}
+            type="button"
+            onClick={() => onPage("usage")}
+          >
+            <span aria-hidden="true">▥</span> Thống kê sử dụng
+          </button>
+        </nav>
 
         <button className="sidebar-new" type="button" onClick={onNew}>
           <span aria-hidden="true">＋</span> Phiên mới
@@ -134,6 +188,136 @@ function SessionsSidebar({
       </aside>
       {open && <button className="sidebar-overlay" type="button" onClick={onClose} aria-label="Đóng danh sách phiên" />}
     </>
+  );
+}
+
+function UsageDashboard({ onToggleSessions }: { onToggleSessions: () => void }) {
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/admin/usage`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setUsage((await response.json()) as UsageSummary);
+      setError(null);
+    } catch (refreshError) {
+      setError(`Không tải được thống kê (${String(refreshError)})`);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 10_000);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
+
+  const totals = usage ?? {
+    requests: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    total_tokens: 0,
+    models: [],
+    started_at: null,
+    updated_at: null,
+  };
+
+  return (
+    <section className="usage-pane">
+      <header className="topbar usage-topbar">
+        <div className="brand">
+          <button className="sessions-toggle" type="button" onClick={onToggleSessions} aria-label="Mở thanh điều hướng">☰</button>
+          <div className="brand-mark usage-brand-mark" aria-hidden="true">▥</div>
+          <div className="brand-copy">
+            <h1>Thống kê sử dụng model</h1>
+            <p><span className="status-dot" /> Tự động cập nhật mỗi 10 giây</p>
+          </div>
+        </div>
+        <button className="new-chat usage-refresh" type="button" onClick={() => void refresh()} disabled={loading}>
+          <span aria-hidden="true">↻</span> Làm mới
+        </button>
+      </header>
+
+      <main className="usage-dashboard">
+        <div className="usage-heading">
+          <div>
+            <p className="eyebrow">LLM USAGE OVERVIEW</p>
+            <h2>Lưu lượng model</h2>
+            <p>Số liệu cộng dồn từ router, synthesis và tất cả specialist worker.</p>
+          </div>
+          <div className="usage-updated">
+            <span>Cập nhật gần nhất</span>
+            <strong>{formatDateTime(totals.updated_at)}</strong>
+          </div>
+        </div>
+
+        {error && <div className="usage-error">{error}</div>}
+
+        <section className="metric-grid" aria-label="Tổng quan sử dụng">
+          <article className="metric-card metric-card-primary">
+            <span>Requests đã gọi</span>
+            <strong>{formatNumber(totals.requests)}</strong>
+            <small>Tất cả model</small>
+          </article>
+          <article className="metric-card">
+            <span>Input tokens</span>
+            <strong>{formatNumber(totals.input_tokens)}</strong>
+            <small>Prompt và context</small>
+          </article>
+          <article className="metric-card">
+            <span>Output tokens</span>
+            <strong>{formatNumber(totals.output_tokens)}</strong>
+            <small>Nội dung model trả về</small>
+          </article>
+          <article className="metric-card">
+            <span>Tổng tokens</span>
+            <strong>{formatNumber(totals.total_tokens)}</strong>
+            <small>Input + output</small>
+          </article>
+        </section>
+
+        <section className="model-usage-card">
+          <div className="model-usage-heading">
+            <div>
+              <h3>Requests theo model</h3>
+              <p>Bắt đầu ghi nhận: {formatDateTime(totals.started_at)}</p>
+            </div>
+            <span>{totals.models.length} model</span>
+          </div>
+          <div className="model-table-wrap">
+            <table className="model-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Requests</th>
+                  <th>Input tokens</th>
+                  <th>Output tokens</th>
+                  <th>Tổng tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {totals.models.map((model) => (
+                  <tr key={model.model}>
+                    <td><span className="model-dot" />{model.model}</td>
+                    <td>{formatNumber(model.requests)}</td>
+                    <td>{formatNumber(model.input_tokens)}</td>
+                    <td>{formatNumber(model.output_tokens)}</td>
+                    <td>{formatNumber(model.input_tokens + model.output_tokens)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!loading && totals.models.length === 0 && (
+              <div className="usage-empty">Chưa có request model nào được ghi nhận.</div>
+            )}
+            {loading && !usage && <div className="usage-empty">Đang tải thống kê…</div>}
+          </div>
+        </section>
+      </main>
+    </section>
   );
 }
 
@@ -277,6 +461,7 @@ export default function App() {
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [page, setPage] = useState<Page>("chat");
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -318,11 +503,18 @@ export default function App() {
 
   function chooseSession(id: string) {
     setThreadId(id);
+    setPage("chat");
     setSidebarOpen(false);
   }
 
   function newSession() {
     setThreadId(createSessionId());
+    setPage("chat");
+    setSidebarOpen(false);
+  }
+
+  function choosePage(nextPage: Page) {
+    setPage(nextPage);
     setSidebarOpen(false);
   }
 
@@ -340,16 +532,22 @@ export default function App() {
         onClose={() => setSidebarOpen(false)}
         onSelect={chooseSession}
         onNew={newSession}
+        page={page}
+        onPage={choosePage}
       />
-      <Chat
-        key={threadId}
-        threadId={threadId}
-        activeTitle={activeTitle}
-        onThreadId={setThreadId}
-        onSessionChanged={refreshSessions}
-        onNewChat={newSession}
-        onToggleSessions={() => setSidebarOpen((value) => !value)}
-      />
+      {page === "chat" ? (
+        <Chat
+          key={threadId}
+          threadId={threadId}
+          activeTitle={activeTitle}
+          onThreadId={setThreadId}
+          onSessionChanged={refreshSessions}
+          onNewChat={newSession}
+          onToggleSessions={() => setSidebarOpen((value) => !value)}
+        />
+      ) : (
+        <UsageDashboard onToggleSessions={() => setSidebarOpen((value) => !value)} />
+      )}
     </div>
   );
 }

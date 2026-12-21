@@ -12,6 +12,8 @@ import structlog
 from langfuse import Langfuse, get_client, propagate_attributes
 from langfuse.langchain import CallbackHandler
 
+from deep_agent_server.usage_metrics import UsageMetricsCallback
+
 logger = structlog.get_logger(__name__)
 
 _TRACE_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -74,6 +76,7 @@ def langchain_config(
     session_uuid: str,
     request_id: str,
     agent: str,
+    model: str,
     configurable: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     config: dict[str, Any] = {
@@ -84,9 +87,7 @@ def langchain_config(
             "agent": agent,
         },
     }
-    callbacks = langchain_callbacks()
-    if callbacks:
-        config["callbacks"] = callbacks
+    config["callbacks"] = [*langchain_callbacks(), UsageMetricsCallback(model)]
     if configurable:
         config["configurable"] = configurable
     return config

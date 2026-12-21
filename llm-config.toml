@@ -1,0 +1,19 @@
+# Central, non-secret model configuration. Provider credentials stay in .env.
+[defaults]
+model = "openai:gpt-4.1-mini"
+api_key_env = "OPENAI_API_KEY"
+timeout_seconds = 120
+max_retries = 2
+
+[agents.orchestrator]
+structured_method = "json_schema"
+
+[agents.researcher]
+
+[agents.analyst]
+
+[agents.coder]
+
+[agents.writer]
+
+[agents.synthesis]

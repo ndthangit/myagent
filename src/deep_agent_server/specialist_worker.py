@@ -224,6 +224,7 @@ class SpecialistWorker:
                             session_uuid=envelope.session_uuid,
                             request_id=envelope.request_id,
                             agent=envelope.agent,
+                            model=config.model,
                             configurable={
                                 "thread_id": envelope.agent_thread_id,
                                 "session_uuid": envelope.session_uuid,

@@ -131,6 +131,7 @@ async def route_request(state: OrchestrationState, runtime: Runtime) -> dict:
     trace_id = session_trace_id(session_uuid)
     user_request = _latest_user_request(state["messages"])
     session_context = await session_conversation_context(session_uuid, state["messages"])
+    model = get_role_model("orchestrator", "openai:gpt-4.1-mini", "ORCHESTRATOR_MODEL")
     with observe_agent_operation(
         name="orchestrator.route",
         trace_id=trace_id,
@@ -163,6 +164,7 @@ async def route_request(state: OrchestrationState, runtime: Runtime) -> dict:
                 session_uuid=session_uuid,
                 request_id=request_id,
                 agent="orchestrator",
+                model=model,
             ),
         )
         update_observation(
@@ -227,6 +229,7 @@ async def synthesize(state: OrchestrationState) -> dict:
     rendered = "\n\n".join(
         f"## {report.agent} [{report.status}]\n{report.content}" for report in reports
     )
+    model = get_role_model("synthesis", "openai:gpt-4.1-mini", "SYNTHESIS_MODEL")
     with observe_agent_operation(
         name="orchestrator.synthesize",
         trace_id=state["langfuse_trace_id"],
@@ -262,6 +265,7 @@ async def synthesize(state: OrchestrationState) -> dict:
                 session_uuid=state["session_uuid"],
                 request_id=state["request_id"],
                 agent="synthesis",
+                model=model,
             ),
         )
         content = _content(response)

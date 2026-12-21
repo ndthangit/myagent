@@ -241,6 +241,7 @@ services:
 
   deep_agent_server:
     build: .
+    image: ${AGENT_IMAGE:-myagent-sha256-backend:local}
     container_name: deep_agent_server-api
     restart: unless-stopped
     ports:
@@ -271,7 +272,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   agent_worker:
-    build: .
+    image: ${AGENT_IMAGE:-myagent-sha256-backend:local}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -303,7 +304,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   specialist_worker:
-    build: .
+    image: ${AGENT_IMAGE:-myagent-sha256-backend:local}
     restart: unless-stopped
     command: ["python", "-m", "deep_agent_server.specialist_worker"]
     env_file:

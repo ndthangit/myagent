@@ -48,4 +48,3 @@ frontend/dist/
 # Local specialist workspaces
 .agent-workspaces/
 .agent-skills/
-llm-config.toml
