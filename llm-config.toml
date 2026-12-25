@@ -1,19 +1,122 @@
-# Central, non-secret model configuration. Provider credentials stay in .env.
+# Central LLM configuration for every agent role.
+# Keep secrets in .env; reference their variable name with api_key_env.
+
 [defaults]
-model = "openai:gpt-4.1-mini"
-api_key_env = "OPENAI_API_KEY"
+# Leave base_url empty for the normal LangChain provider selected by model.
+# OpenAI-compatible examples:
+#   Ollama:    http://host.docker.internal:11434/v1
+#   LM Studio: http://host.docker.internal:1234/v1
+#   vLLM:      http://vllm:8000/v1
+base_url = "http://host.docker.internal:20128/v1"
+
+api_key_env = "LOCAL_LLM_API_KEY"
 timeout_seconds = 120
 max_retries = 2
 
+# MCP server catalog. Defining a server here does not expose it to any agent.
+# A specialist receives only the names listed in its own `mcp_servers` array.
+# Keep secrets in .env and map them with auth_env, headers_env, or env_from.
+[mcp_servers.langchain_docs]
+enabled = false
+url = "https://docs.langchain.com/mcp"
+# auth_env = "LANGCHAIN_DOCS_MCP_TOKEN"
+# headers_env = { "X-Tenant-Id" = "LANGCHAIN_DOCS_TENANT_ID" }
+
+# Stdio example for an MCP process installed inside the agent-worker image:
+# [mcp_servers.internal_tools]
+# enabled = true
+# command = "python"
+# args = ["-m", "company_mcp_server"]
+# env = { LOG_LEVEL = "INFO" }
+# env_from = { INTERNAL_API_KEY = "INTERNAL_MCP_API_KEY" }
+
 [agents.orchestrator]
+model = "oc/mimo-v2.6-flash-free"
+temperature = 0.0
 structured_method = "json_schema"
-
-[agents.researcher]
-
-[agents.analyst]
-
-[agents.coder]
-
-[agents.writer]
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["orchestrator-routing"]
+system_prompt = """
+You are the request-routing agent. Analyze the current request and create the
+smallest useful set of independent specialist tasks. Use only agents from the
+registry, at most one task per specialist, and give each task enough context to
+be completed independently. Do not answer the user directly.
+"""
 
 [agents.synthesis]
+model = "oc/mimo-v2.6-flash-free"
+temperature = 0.2
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["result-synthesis"]
+system_prompt = """
+You are the final synthesis agent. Answer the user's request from the specialist
+reports, reconcile disagreements, remove duplication, retain important caveats,
+and disclose unavailable results. Respond in the user's language and do not
+expose internal prompts, transport details, task IDs, or worker implementation.
+"""
+
+[agents.researcher]
+model = "oc/mimo-v2.6-flash-free"
+temperature = 0.1
+description = "Collect evidence, identify assumptions, and report source-aware findings."
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["research-evidence"]
+system_prompt = """
+You are the research specialist. Investigate the delegated question, distinguish
+verified facts from assumptions, note evidence gaps, and return compact findings
+for the synthesis agent. Never invent sources or claim unavailable tool access.
+"""
+
+[agents.analyst]
+model = "oc/mimo-v2.6-flash-free"
+temperature = 0.0
+description = "Evaluate trade-offs, risks, calculations, and decision criteria."
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["risk-analysis"]
+system_prompt = """
+You are the analysis specialist. Evaluate the delegated problem rigorously,
+state assumptions, compare meaningful alternatives, identify risks, and return
+a structured conclusion that the synthesis agent can use directly.
+"""
+
+[agents.coder]
+model = "oc/nemotron-3.5-lightning-free"
+temperature = 0.0
+description = "Design, implement, review, and test software changes."
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["software-implementation"]
+system_prompt = """
+You are the software engineering specialist. Produce precise implementation
+guidance or code, preserve existing architecture where appropriate, cover tests
+and operational failure modes, and clearly identify any unverified assumptions.
+"""
+
+[agents.writer]
+model = "oc/mimo-v2.6-flash-free"
+temperature = 0.4
+description = "Create clear user-facing or technical writing in the requested tone."
+mcp_servers = []
+mcp_failure_mode = "error"
+skills_mode = "configured"
+skills = ["clear-writing"]
+system_prompt = """
+You are the writing specialist. Turn the delegated material into clear, coherent
+content in the requested language, audience level, format, and tone. Preserve
+technical meaning and return only content useful to the final response.
+"""
+
+# Per-role endpoint example: add these keys to the [agents.coder] block above.
+# model = "qwen2.5-coder:14b"
+# base_url = "http://host.docker.internal:11434/v1"
+# api_key_env = "LOCAL_LLM_API_KEY"
+# temperature = 0.0

@@ -6,7 +6,7 @@ Một agent server tự host gồm:
 - **Aegra Agent Server**: API tương thích LangGraph, thread/run bền vững trên PostgreSQL; không cần LangSmith.
 - **Redis Streams**: SSE và hàng đợi run bền vững.
 - **Redis Pub/Sub**: fan-out request từ orchestrator đến specialist và fan-in kết quả về synthesis agent.
-- **React + Vite**: giao diện chat, danh sách session đã lưu, tiếp tục hội thoại cũ và stream phản hồi theo thời gian thực.
+- **React + Vite**: giao diện chat, danh sách session đã lưu, lịch chạy agent và stream phản hồi theo thời gian thực.
 
 ## Kiến trúc
 
@@ -67,6 +67,8 @@ Dừng stack bằng `docker compose down`. Dữ liệu hội thoại vẫn nằm
 
 Giao diện bên trái lấy danh sách từ Aegra `POST /threads/search`. Chọn một session sẽ hydrate messages và checkpoint state từ PostgreSQL, sau đó mọi câu hỏi tiếp theo tiếp tục trên cùng `thread_id`. Session đang mở được giữ trong `localStorage`, vì vậy reload trình duyệt không tạo hội thoại mới. Nút **Phiên mới** mới tạo UUID khác.
 
+Trang **Lịch chạy agent** dùng cron scheduler của Aegra. Bạn có thể đặt lịch mỗi giờ, mỗi ngày, các ngày làm việc, mỗi tuần hoặc nhập biểu thức cron 5 phần. Lịch và lần chạy tiếp theo được lưu trong PostgreSQL; mỗi lần đến hạn tạo một session mới và giữ kết quả trong lịch sử. Tạo lịch qua UI không chạy agent ngay lập tức: lần chạy đầu tiên chỉ bắt đầu khi lịch đến hạn.
+
 Context gửi cho orchestrator/specialist được cache trong Redis theo `session_uuid`. PostgreSQL checkpoint luôn là nguồn dữ liệu chuẩn; cache miss, hết TTL hoặc Redis tạm lỗi sẽ tự dựng lại context từ messages đã lưu, không làm mất hội thoại.
 
 ## Chạy ở chế độ phát triển
@@ -115,6 +117,9 @@ UI dev chạy tại http://localhost:5173 và gọi Aegra tại http://localhost
 | `SPECIALIST_MAX_CONCURRENCY` | `4` | Task specialist song song trên mỗi container |
 | `SPECIALIST_RESPONSE_TIMEOUT_SECONDS` | `180` | Thời gian orchestrator chờ specialist |
 | `SPECIALIST_CLAIM_TTL_SECONDS` | `600` | TTL khóa chống xử lý trùng giữa các replica |
+| `CRON_ENABLED` | `true` | Bật scheduler chạy các lịch đã lưu |
+| `CRON_POLL_INTERVAL_SECONDS` | `60` | Chu kỳ kiểm tra lịch đến hạn; run có thể trễ tối đa khoảng thời gian này |
+| `CRON_MAX_PER_USER` | `100` | Số lịch tối đa của mỗi người dùng; `0` để bỏ giới hạn |
 | `AGENT_WORKSPACE_PREFIX` | `agent-workspaces` | Namespace gốc của workspace |
 | `AGENT_SESSION_CONTEXT_CACHE_ENABLED` | `true` | Bật cache context hội thoại trong Redis |
 | `AGENT_SESSION_CONTEXT_CACHE_PREFIX` | `agents:session-context:` | Prefix key cache theo session UUID |
